@@ -198,6 +198,11 @@ bool RF95Interface::reinitChip()
     // Clamp here, not just in programModemParams(): applyModemConfig() resets `power` to the raw
     // config value, and the recovery path reaches begin() without passing through the params clamp
     limitPower(RF95_MAX_POWER);
+#ifndef USE_RF95_RFO
+    // PA_BOOST takes 2-17 dBm or exactly 20 dBm: RadioLib rejects 18 and 19 (CN's limit is 19)
+    if (power > 17 && power < 20)
+        power = 17;
+#endif
 
     int res = lora->begin(getFreq(), bw, sf, cr, syncWord, power, preambleLength);
     LOG_INFO("RF95 init result %d", res);
@@ -216,10 +221,52 @@ bool RF95Interface::reinitChip()
     return res == RADIOLIB_ERR_NONE;
 }
 
+// LORA_DIO1_SOFTWARE_POLL: the SX127x's DIO0 isn't wired to the MCU (e.g. the Maix Amigo's SP-MOD LoRa
+// module), so the radio thread polls the IRQ flags register instead, as SX126xInterface does for DIO1
+void RF95Interface::setRadioIsr(void (*callback)())
+{
+#ifdef LORA_DIO1_SOFTWARE_POLL
+    irqPollingActive = true;
+    pollTxMode = isIsrTxCallback(callback);
+    scheduleIrqPollTick();
+#else
+    lora->setDio0Action(callback, RISING);
+#endif
+}
+
 void RF95Interface::clearRadioIsr()
 {
+#ifdef LORA_DIO1_SOFTWARE_POLL
+    irqPollingActive = false;
+#else
     lora->clearDio0Action();
+#endif
 }
+
+#ifdef LORA_DIO1_SOFTWARE_POLL
+void RF95Interface::handleSoftwareLoraIrqPoll()
+{
+    if (!irqPollingActive)
+        return;
+
+    // The events DIO0 would signal: TX_DONE while sending, RX_DONE while receiving (with a CRC error or
+    // a timeout ending a reception too)
+    const uint16_t irq = lora->getIRQFlags();
+    const uint16_t rxEventMask = RADIOLIB_SX127X_CLEAR_IRQ_FLAG_RX_DONE | RADIOLIB_SX127X_CLEAR_IRQ_FLAG_PAYLOAD_CRC_ERROR |
+                                 RADIOLIB_SX127X_CLEAR_IRQ_FLAG_RX_TIMEOUT;
+    if (pollTxMode) {
+        if (irq & RADIOLIB_SX127X_CLEAR_IRQ_FLAG_TX_DONE) {
+            deliverPendingIrqFromPoll(ISR_TX);
+            return;
+        }
+    } else if (irq & rxEventMask) {
+        deliverPendingIrqFromPoll(ISR_RX);
+        return;
+    }
+
+    scheduleIrqPollTick();
+}
+#endif
 
 int16_t RF95Interface::programModemParams()
 {
@@ -267,6 +314,11 @@ int16_t RF95Interface::programModemParams()
     }
 
     limitPower(RF95_MAX_POWER);
+#ifndef USE_RF95_RFO
+    // PA_BOOST takes 2-17 dBm or exactly 20 dBm: RadioLib rejects 18 and 19 (CN's limit is 19)
+    if (power > 17 && power < 20)
+        power = 17;
+#endif
 
 #ifdef USE_RF95_RFO
     err = lora->setOutputPower(power, true);
@@ -388,7 +440,20 @@ bool RF95Interface::isChannelActive()
     setTransmitEnable(false);
     int16_t result = trySetStandby(); // needed for smooth transition
     if (result == RADIOLIB_ERR_NONE) {
+#ifdef LORA_DIO1_SOFTWARE_POLL
+        // scanChannel() waits on the DIO0 pin: start the scan and poll CAD_DONE instead. CAD takes about
+        // two symbols (up to ~130 ms at SF12/62.5 kHz); on a timeout, report the channel free.
+        result = lora->startChannelScan();
+        if (result == RADIOLIB_ERR_NONE) {
+            const uint32_t start = millis();
+            uint16_t irq;
+            while (!((irq = lora->getIRQFlags()) & RADIOLIB_SX127X_CLEAR_IRQ_FLAG_CAD_DONE) && millis() - start < 1000)
+                delay(1);
+            result = (irq & RADIOLIB_SX127X_CLEAR_IRQ_FLAG_CAD_DETECTED) ? RADIOLIB_PREAMBLE_DETECTED : RADIOLIB_CHANNEL_FREE;
+        }
+#else
         result = lora->scanChannel();
+#endif
 
         if (result == RADIOLIB_PREAMBLE_DETECTED) {
             // LOG_DEBUG("Channel is busy");

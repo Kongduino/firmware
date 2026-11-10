@@ -16,8 +16,9 @@ only. Do not expect a working Meshtastic device with this target yet.
 #define LORA_MOSI 7
 #define LORA_CS 12
 #define LORA_RESET 19
-// The module has no DIO0 line: the radio has to be polled (TODO)
+// The module has no DIO0 line: the radio thread polls the IRQ flags register
 #define LORA_DIO0 RADIOLIB_NC
 #define LORA_DIO1 RADIOLIB_NC
+#define LORA_DIO1_SOFTWARE_POLL 1
 
 #endif

@@ -48,7 +48,12 @@ class RF95Interface : public RadioLibInterface
     /**
      * Enable a particular ISR callback glue function
      */
-    virtual void setRadioIsr(void (*callback)()) override { lora->setDio0Action(callback, RISING); }
+    virtual void setRadioIsr(void (*callback)()) override;
+
+#ifdef LORA_DIO1_SOFTWARE_POLL
+    // No DIO0 line to the MCU: poll the IRQ flags register instead (see setRadioIsr)
+    void handleSoftwareLoraIrqPoll() override;
+#endif
 
     /** can we detect a LoRa preamble on the current channel? */
     virtual bool isChannelActive() override;
@@ -88,6 +93,11 @@ class RF95Interface : public RadioLibInterface
     }
 
   private:
+#ifdef LORA_DIO1_SOFTWARE_POLL
+    bool irqPollingActive = false;
+    bool pollTxMode = false;
+#endif
+
     /** Some boards require GPIO control of tx vs rx paths */
     void setTransmitEnable(bool txon);
 
