@@ -20,8 +20,10 @@ bool StreamFrameWriter::writeFrame(Stream &stream, uint8_t *frame, size_t frameL
     }
 
     // Never start best-effort output unless its complete frame fits.
+#ifndef ARCH_K210 // The Maixduino core's Stream has no availableForWrite(); its console writes block, so a frame always fits
     if (bestEffort && stream.availableForWrite() < (int)frameLen)
         return false;
+#endif
 
     size_t written = stream.write(frame, frameLen);
     if (written == frameLen)

@@ -16,8 +16,8 @@
 #include <filesystem>
 #endif
 
-#if defined(ARCH_NRF52) || defined(ARCH_STM32)
-// Adafruit_LittleFS (nRF52) and STM32_LittleFS both wrap littlefs v1, which predates lfs_fs_size().
+#if defined(ARCH_NRF52) || defined(ARCH_STM32) || defined(ARCH_K210)
+// Adafruit_LittleFS (nRF52) and STM32_LittleFS (STM32, K210) both wrap littlefs v1, which predates lfs_fs_size().
 // Count the blocks currently in use with lfs_traverse() instead.
 static int fsCountBlockCb(void *ctx, lfs_block_t)
 {

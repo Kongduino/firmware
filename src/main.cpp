@@ -867,6 +867,10 @@ void setup()
     stm32wlSetup();
 #endif
 
+#ifdef ARCH_K210
+    k210Setup();
+#endif
+
     // We do this as early as possible because this loads preferences from flash
     // but we need to do this after main cpu init (esp32setup), because we need the random seed set
     nodeDB = new NodeDB;
@@ -980,6 +984,9 @@ void setup()
     if (portduino_config.lora_spi_dev != "ch341") {
         SPI.begin();
     }
+#elif defined(ARCH_K210)
+    // Maixduino's SPI.begin() without pins would route SPI1 to the Maix Go's pins
+    SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, -1);
 #elif !defined(ARCH_ESP32) // ARCH_RP2040
 #if defined(RAK3401) || defined(RAK13302)
     pinMode(WB_IO2, OUTPUT);

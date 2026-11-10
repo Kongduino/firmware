@@ -22,6 +22,14 @@
 using namespace STM32_LittleFS_Namespace;
 #endif
 
+#if defined(ARCH_K210)
+// K210: the STM32WL port's LittleFS front end, with a K210 block device
+#include "platform/stm32wl/LittleFS.h"
+#define FSCom InternalFS
+#define FSBegin() FSCom.begin()
+using namespace STM32_LittleFS_Namespace;
+#endif
+
 #if defined(ARCH_RP2040)
 // RP2040
 #include "LittleFS.h"

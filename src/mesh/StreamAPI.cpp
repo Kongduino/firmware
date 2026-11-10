@@ -221,7 +221,9 @@ bool StreamAPI::writeFrame(uint8_t *buf, size_t len, bool bestEffort)
 
     size_t written = stream->write(buf, totalLen);
     if (written == totalLen) {
+#ifndef ARCH_K210 // The Maixduino core's Stream has no flush(); its console writes block until sent to the FIFO
         stream->flush();
+#endif
         return true;
     }
 

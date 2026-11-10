@@ -1,3 +1,8 @@
+#if defined(K210_SDK_SLEEP_H)
+// K210: stands in for the Kendryte SDK's sleep.h, which the Maixduino core's
+// wiring.h means to include (see src/platform/k210/k210_compat.h)
+#include "kendryte-standalone-sdk/lib/bsp/include/sleep.h"
+#else
 #pragma once
 
 #include "Arduino.h"
@@ -69,3 +74,4 @@ void enableModemSleep();
 void enableLoraInterrupt();
 bool shouldLoraWake(uint32_t msecToWake);
 #endif
+#endif // K210_SDK_SLEEP_H

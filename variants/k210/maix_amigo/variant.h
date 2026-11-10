@@ -1,0 +1,23 @@
+/*
+Sipeed Maix Amigo (Kendryte K210)
+https://wiki.sipeed.com/hardware/en/maix/maixpy_develop_kit_board/Maix_Amigo.html
+
+Work in progress (skeleton build): radio, serial and an in-RAM file system
+only. Do not expect a working Meshtastic device with this target yet.
+*/
+
+#ifndef _VARIANT_MAIX_AMIGO_
+#define _VARIANT_MAIX_AMIGO_
+
+// SP-MOD LoRa module (SX1276, 433 MHz) in the left SP-MOD socket, on SPI1
+#define USE_RF95
+#define LORA_SCK 9
+#define LORA_MISO 31 // also the BACK key
+#define LORA_MOSI 7
+#define LORA_CS 12
+#define LORA_RESET 19
+// The module has no DIO0 line: the radio has to be polled (TODO)
+#define LORA_DIO0 RADIOLIB_NC
+#define LORA_DIO1 RADIOLIB_NC
+
+#endif

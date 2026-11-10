@@ -1077,6 +1077,8 @@ void Power::reboot()
     ::reboot();
 #elif defined(ARCH_STM32)
     HAL_NVIC_SystemReset();
+#elif defined(ARCH_K210)
+    k210Reboot();
 #else
     // 0 disarms; UINT32_MAX would read as long expired and reboot-loop.
     rebootAtMsec = 0;
@@ -1102,7 +1104,7 @@ void Power::shutdown()
 #endif
     }
 #endif
-#if !defined(ARCH_STM32WL)
+#if !defined(ARCH_STM32WL) && !defined(ARCH_K210) // no buzzer support
     playShutdownMelody();
 #endif
     nodeDB->saveToDisk();
