@@ -1,4 +1,6 @@
 #include "configuration.h"
+#include "k210_flash.h"
+#include "main.h"
 #include "mesh/HardwareRNG.h"
 #include <Arduino.h>
 #include <cstring>
@@ -13,12 +15,18 @@ void playStartMelody() {}
 
 void updateBatteryLevel(uint8_t level) {}
 
-// TODO: derive from the SPI flash's unique ID (no documented K210 chip ID).
-// Until then every Amigo gets the same address.
+// The K210 has no documented chip ID: use the SPI flash's 64-bit unique ID,
+// its last 6 bytes for the MAC address
 void getMacAddr(uint8_t *dmac)
 {
-    static const uint8_t fixed[6] = {0x02, 0x4b, 0x32, 0x31, 0x30, 0x01}; // locally administered
-    memcpy(dmac, fixed, sizeof(fixed));
+    uint8_t uid[8];
+    if (k210FlashUniqueId(uid)) {
+        memcpy(dmac, &uid[2], 6);
+    } else {
+        // No unique ID: a fixed, locally administered address
+        static const uint8_t fixed[6] = {0x02, 0x4b, 0x32, 0x31, 0x30, 0x01};
+        memcpy(dmac, fixed, sizeof(fixed));
+    }
 }
 
 bool getBluetoothAddr(uint8_t *addr)
@@ -28,7 +36,8 @@ bool getBluetoothAddr(uint8_t *addr)
 
 bool getDeviceId(uint8_t *deviceId)
 {
-    return false;
+    // The flash's 64-bit unique ID in bytes 0-7 (the rest stay zero)
+    return k210FlashUniqueId(deviceId);
 }
 
 void enterDfuMode()
@@ -48,11 +57,12 @@ void k210Reboot()
 
 void preFSBegin() {}
 
-// littlefs reports corruption here (LFS_NO_ASSERT). The file system is in
-// RAM for now, so a restart starts it afresh.
+// littlefs reports corruption here (LFS_NO_ASSERT): reformat the file system
+// (settings go back to defaults) and restart
 extern "C" void lfs_assert(const char *reason)
 {
-    LOG_ERROR("LittleFS corruption detected: %s", reason);
+    LOG_ERROR("LittleFS corruption detected: %s, reformatting", reason);
+    k210FormatFS();
     k210Reboot();
 }
 
