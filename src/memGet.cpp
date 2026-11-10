@@ -37,6 +37,10 @@ static uint32_t sbrkHeadroom()
 
 MemGet memGet;
 
+#ifdef ARCH_K210
+uint32_t k210FreeHeap(), k210HeapSize(); // src/platform/k210/main-k210.cpp
+#endif
+
 #ifdef ARCH_NRF52
 #include <unistd.h> // sbrk
 
@@ -92,6 +96,8 @@ uint32_t MemGet::getFreeHeap()
     return dbgHeapFree();
 #elif defined(ARCH_RP2040)
     return rp2040.getFreeHeap();
+#elif defined(ARCH_K210)
+    return k210FreeHeap();
 #elif defined(MESHTASTIC_DYNAMIC_SBRK_HEAP) // Currently: ARCH_STM32WL
     struct mallinfo m = mallinfo();
     return m.fordblks + sbrkHeadroom(); // Free space within arena + uncommitted sbrk headroom
@@ -113,6 +119,8 @@ uint32_t MemGet::getHeapSize()
     return dbgHeapTotal();
 #elif defined(ARCH_RP2040)
     return rp2040.getTotalHeap();
+#elif defined(ARCH_K210)
+    return k210HeapSize();
 #elif defined(MESHTASTIC_DYNAMIC_SBRK_HEAP) // Currently: ARCH_STM32WL
     struct mallinfo m = mallinfo();
     return m.arena + sbrkHeadroom(); // Non-mmapped space allocated + uncommitted sbrk headroom

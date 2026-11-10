@@ -348,6 +348,14 @@ void ScanI2CTwoWire::scanPort(I2CPort port, uint8_t *address, uint8_t asize)
                 continue;
             LOG_DEBUG("Scan address 0x%x", (uint8_t)addr.address);
         }
+#ifdef I2C_SCAN_SKIP_ADDRESSES
+        // On-board chips at addresses that the probes below would take for other devices
+        static uint8_t skipAddresses[] = {I2C_SCAN_SKIP_ADDRESSES};
+        if (in_array(skipAddresses, sizeof(skipAddresses), (uint8_t)addr.address)) {
+            LOG_DEBUG("Skip on-board device at 0x%x", (uint8_t)addr.address);
+            continue;
+        }
+#endif
         // For QMA6100P candidates on nRF52, use bounded I2C probing; otherwise use normal Wire
 #if defined(HAS_QMA6100P) && (defined(ARCH_NRF52) || defined(NRF52_SERIES) || defined(NRF52))
         if (addr.address == QMA6100P_ADDRESS_LOW || addr.address == QMA6100P_ADDRESS_HIGH) {
@@ -384,6 +392,11 @@ void ScanI2CTwoWire::scanPort(I2CPort port, uint8_t *address, uint8_t asize)
 #else
         err = i2cBus->endTransmission();
 #endif
+#endif
+#ifdef ARCH_K210
+        // Maixduino's Wire returns 4 for every abort, an address NACK included
+        if (err == 4)
+            err = 2;
 #endif
         type = NONE;
         if (err == 0) {

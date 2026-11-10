@@ -72,3 +72,24 @@ void k210Setup()
     HardwareRNG::fill(reinterpret_cast<uint8_t *>(&seed), sizeof(seed));
     randomSeed(seed ^ (uint32_t)micros());
 }
+
+// The toolchain's prebuilt newlib fills struct mallinfo with 32-bit fields,
+// while its malloc.h declares them size_t: read the library's layout
+struct K210Mallinfo {
+    uint32_t arena, ordblks, smblks, hblks, hblkhd, usmblks, fsmblks, uordblks, fordblks, keepcost;
+};
+extern "C" K210Mallinfo mallinfo(void);
+
+// Heap limits, from the SDK's linker script and syscalls.c (the current break)
+extern "C" char _heap_start[], _heap_end[], *_heap_cur;
+
+// Free space in the malloc arena, plus the space the break hasn't reached yet
+uint32_t k210FreeHeap()
+{
+    return mallinfo().fordblks + (uint32_t)(_heap_end - _heap_cur);
+}
+
+uint32_t k210HeapSize()
+{
+    return (uint32_t)(_heap_end - _heap_start);
+}
