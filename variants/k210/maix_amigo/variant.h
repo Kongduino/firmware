@@ -22,7 +22,8 @@ touch. No Bluetooth, WiFi or GPS yet.
 #define LORA_DIO1_SOFTWARE_POLL 1
 
 // I2C chips the scan would misdetect: the ES8374 audio codec (0x10, taken for a
-// VEML7700) and the MSA301 accelerometer (0x26, taken for a TCA9555)
+// VEML7700) and the MSA301 accelerometer (0x26, taken for a TCA9555; variant.cpp
+// drives it to turn the screen)
 #define I2C_SCAN_SKIP_ADDRESSES 0x10, 0x26
 
 // 3.5" 480x320 IPS panel (ILI9481-type) on the K210's 8-bit LCD bus (SPI0 in

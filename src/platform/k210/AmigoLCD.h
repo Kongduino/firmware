@@ -29,6 +29,10 @@ class AmigoLCD : public OLEDDisplay
     // for the touch screen to follow
     static bool isUpright() { return upright; }
 
+    // Turns the UI by 180 degrees from the orientation the settings ask for,
+    // when the Amigo is held the other way round (accelerometer)
+    static void setTurned(bool turned);
+
   protected:
     int getBufferOffset(void) override { return 0; }
     void sendCommand(uint8_t com) override;
@@ -40,7 +44,11 @@ class AmigoLCD : public OLEDDisplay
     uint16_t rgb = 0xFFFF;
     bool fullRedraw = true;
     bool segRemap = false;
-    static bool upright;
+    static bool upright;         // the orientation shown
+    static bool settingsUpright; // the orientation the settings ask for
+    static bool turned;          // turned from it by the accelerometer
+    static bool orientationChanged;
+    static void applyOrientation();
 };
 
 #endif

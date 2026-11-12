@@ -127,6 +127,24 @@ static void flushRows(uint16_t py1, uint16_t py2)
 // Screen calls flipScreenVertically() unless the user asked for a flipped
 // screen: until then, the UI is turned by 180 degrees
 bool AmigoLCD::upright = false;
+bool AmigoLCD::settingsUpright = false;
+bool AmigoLCD::turned = false;
+bool AmigoLCD::orientationChanged = false;
+
+void AmigoLCD::applyOrientation()
+{
+    bool shown = settingsUpright != turned;
+    if (shown != upright) {
+        upright = shown;
+        orientationChanged = true;
+    }
+}
+
+void AmigoLCD::setTurned(bool turn)
+{
+    turned = turn;
+    applyOrientation();
+}
 
 AmigoLCD::AmigoLCD(uint16_t width, uint16_t height)
 {
@@ -209,11 +227,8 @@ void AmigoLCD::sendCommand(uint8_t com)
     case COMSCANINC: {
         // flipScreenVertically() sends SEGREMAP | 1 then COMSCANDEC; anything
         // else (resetOrientation(), mirrorScreen()) leaves the UI turned
-        bool turn = !(com == COMSCANDEC && segRemap);
-        if (upright == turn) {
-            upright = !turn;
-            fullRedraw = true;
-        }
+        settingsUpright = com == COMSCANDEC && segRemap;
+        applyOrientation();
         break;
     }
     default:
@@ -241,8 +256,9 @@ void AmigoLCD::drawColumn(uint16_t x)
 void AmigoLCD::display(void)
 {
     uint16_t minX = UINT16_MAX, maxX = 0;
-    if (fullRedraw) {
+    if (fullRedraw || orientationChanged) {
         fullRedraw = false;
+        orientationChanged = false;
         minX = 0;
         maxX = displayWidth - 1;
         memcpy(buffer_back, buffer, displayBufferSize);

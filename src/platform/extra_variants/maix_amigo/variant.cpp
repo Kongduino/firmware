@@ -3,7 +3,10 @@
 #if defined(BOARD_SIPEED_MAIX_AMIGO) && HAS_TOUCHSCREEN
 
 #include "AmigoLCD.h"
+#include "concurrency/OSThread.h"
+#include "graphics/Screen.h"
 #include "input/TouchScreenImpl1.h"
+#include "main.h"
 #include <Wire.h>
 
 // FT6X36 capacitive touch controller (FocalTech, chip 0x36), on the main I2C
@@ -93,8 +96,105 @@ bool readTouch(int16_t *x, int16_t *y)
     return true;
 }
 
+// MSA301 accelerometer (MEMSensing), on the same bus: turns the UI by 180
+// degrees when the Amigo is held the other way round. Registers as in
+// Adafruit's driver (MaixPy's msa301.py).
+
+#define MSA301_ADDR 0x26
+#define MSA301_REG_PARTID 0x01
+#define MSA301_REG_OUT_X_L 0x02
+#define MSA301_REG_RESRANGE 0x0F
+#define MSA301_REG_ODR 0x10
+#define MSA301_REG_POWERMODE 0x11
+#define MSA301_PARTID 0x13
+#define MSA301_ODR_62_5_HZ 0x06 // all axes enabled (bits 7..5 clear)
+#define MSA301_ONE_G 4096       // 14-bit, +-2 g
+
+#define ORIENTATION_POLL_MS 500
+#define ORIENTATION_THRESHOLD (MSA301_ONE_G / 2) // half of gravity along the screen's vertical
+#define ORIENTATION_READINGS 2                   // in a row, before turning
+
+class OrientationThread : public concurrency::OSThread
+{
+  public:
+    OrientationThread() : OSThread("Orientation") {}
+
+  protected:
+    int32_t runOnce() override
+    {
+        uint8_t buf[6];
+        if (!readMsaRegs(MSA301_REG_OUT_X_L, buf, sizeof(buf)))
+            return ORIENTATION_POLL_MS;
+        // 14-bit values, left-aligned in little-endian 16-bit words. The Y axis
+        // runs along the screen's short side: positive when the Amigo is held
+        // the normal way (camera on the left), negative upside down. X is the
+        // portrait positions, which keep the orientation, as does lying flat.
+        int16_t y = (int16_t)(buf[2] | (buf[3] << 8)) >> 2;
+        int8_t side = y > ORIENTATION_THRESHOLD ? 1 : y < -ORIENTATION_THRESHOLD ? -1 : 0;
+        if (side == 0 || side != lastSide) {
+            lastSide = side;
+            count = 0;
+            return ORIENTATION_POLL_MS;
+        }
+        if (count < ORIENTATION_READINGS)
+            count++;
+        bool turn = side < 0;
+        if (count == ORIENTATION_READINGS && turn != turned) {
+            turned = turn;
+            LOG_INFO("Held %s, turn the screen", turn ? "upside down" : "the normal way");
+            AmigoLCD::setTurned(turn);
+            if (screen)
+                screen->forceDisplay(true);
+        }
+        return ORIENTATION_POLL_MS;
+    }
+
+  private:
+    int8_t lastSide = 0; // side of the last reading: 1 normal, -1 upside down, 0 neither
+    uint8_t count = 0;   // readings in a row on that side
+    bool turned = false;
+
+    static bool readMsaRegs(uint8_t reg, uint8_t *buf, uint8_t len)
+    {
+        Wire.beginTransmission((uint8_t)MSA301_ADDR);
+        Wire.write(reg);
+        if (Wire.endTransmission(false) != 0 || Wire.requestFrom((uint8_t)MSA301_ADDR, len) != len)
+            return false;
+        for (uint8_t i = 0; i < len; i++)
+            buf[i] = Wire.read();
+        return true;
+    }
+};
+
+static bool msaWrite(uint8_t reg, uint8_t value)
+{
+    Wire.beginTransmission((uint8_t)MSA301_ADDR);
+    Wire.write(reg);
+    Wire.write(value);
+    return Wire.endTransmission() == 0;
+}
+
+static void initOrientation()
+{
+    Wire.beginTransmission((uint8_t)MSA301_ADDR);
+    Wire.write(MSA301_REG_PARTID);
+    uint8_t id = 0;
+    if (Wire.endTransmission(false) == 0 && Wire.requestFrom((uint8_t)MSA301_ADDR, (uint8_t)1) == 1)
+        id = Wire.read();
+    if (id != MSA301_PARTID) {
+        LOG_WARN("MSA301 accelerometer not found (part ID 0x%02x)", id);
+        return;
+    }
+    msaWrite(MSA301_REG_RESRANGE, 0x00);        // +-2 g, 14-bit
+    msaWrite(MSA301_REG_ODR, MSA301_ODR_62_5_HZ);
+    msaWrite(MSA301_REG_POWERMODE, 0x00);       // normal mode (it starts suspended)
+    new OrientationThread();
+}
+
 void lateInitVariant()
 {
+    initOrientation();
+
     // Wire is already begun by the I2C scan
     if (!writeReg(FT6X36_REG_DEV_MODE, 0)) { // normal operating mode
         LOG_ERROR("FT6X36 touch controller not found");
