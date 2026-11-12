@@ -26,6 +26,9 @@ touch. No Bluetooth, WiFi or GPS yet.
 // drives it to turn the screen)
 #define I2C_SCAN_SKIP_ADDRESSES 0x10, 0x26
 
+// AXP173 power management chip (0x34, main I2C bus): battery voltage and charging
+#define HAS_AXP173 1
+
 // 3.5" 480x320 IPS panel (ILI9481-type) on the K210's 8-bit LCD bus (SPI0 in
 // octal mode), used landscape by BaseUI
 #define USE_AMIGO_LCD

@@ -123,6 +123,8 @@ class Power : public concurrency::OSThread
     bool analogInit();
     /// Setup cw2015 battery level sensor
     bool cw2015Init();
+    /// Setup an AXP173 power management chip's battery readings
+    bool axp173Init();
     /// Setup a 17048 battery level sensor
     bool max17048Init();
     /// Setup a Lipo charger

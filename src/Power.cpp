@@ -981,6 +981,8 @@ bool Power::setup()
     bool found = false;
     if (axpChipInit()) {
         found = true;
+    } else if (axp173Init()) {
+        found = true;
     } else if (cw2015Init()) {
         found = true;
     } else if (max17048Init()) {
@@ -2011,6 +2013,100 @@ bool Power::cw2015Init()
  * The CW2015 battery level sensor is unavailable - default to AnalogBatteryLevel
  */
 bool Power::cw2015Init()
+{
+    return false;
+}
+#endif
+
+#if !MESHTASTIC_EXCLUDE_I2C && defined(HAS_AXP173)
+
+#ifndef AXP173_ADDR
+#define AXP173_ADDR 0x34
+#endif
+#define AXP173_REG_POWER_STATUS 0x00 // bit 7 ACIN present, bit 5 VBUS present, bit 2 battery charging
+#define AXP173_REG_CHARGE_STATUS 0x01 // bit 6 charging, bit 5 battery present
+#define AXP173_REG_BATT_VOLTAGE 0x78  // 12 bits, high byte then low nibble, 1.1 mV per step
+#define AXP173_REG_ADC_ENABLE 0x82    // bit 7 battery voltage, bit 6 battery current
+
+/**
+ * The AXP173 power management chip (Sipeed Maix Amigo): battery voltage from
+ * its ADC, the state of charge from the voltage like an analog sensor
+ */
+class AXP173BatteryLevel : public AnalogBatteryLevel
+{
+  public:
+    static bool readRegs(uint8_t reg, uint8_t *buf, uint8_t len)
+    {
+        Wire.beginTransmission(AXP173_ADDR);
+        Wire.write(reg);
+        if (Wire.endTransmission() != 0 || Wire.requestFrom((uint8_t)AXP173_ADDR, len) != len)
+            return false;
+        for (uint8_t i = 0; i < len; i++)
+            buf[i] = Wire.read();
+        return true;
+    }
+
+    static int readReg(uint8_t reg)
+    {
+        uint8_t value;
+        return readRegs(reg, &value, 1) ? value : -1;
+    }
+
+    /**
+     * The raw voltage of the battery in millivolts, or 0 if unknown
+     */
+    virtual uint16_t getBattVoltage() override
+    {
+        uint8_t buf[2];
+        if (!readRegs(AXP173_REG_BATT_VOLTAGE, buf, sizeof(buf)))
+            return 0;
+        return (((uint16_t)buf[0] << 4) | (buf[1] & 0x0F)) * 11 / 10;
+    }
+
+    virtual bool isBatteryConnect() override
+    {
+        int status = readReg(AXP173_REG_CHARGE_STATUS);
+        return status >= 0 && (status & 0x20);
+    }
+
+    virtual bool isVbusIn() override
+    {
+        int status = readReg(AXP173_REG_POWER_STATUS);
+        return status >= 0 && (status & 0xA0);
+    }
+
+    virtual bool isCharging() override
+    {
+        int status = readReg(AXP173_REG_CHARGE_STATUS);
+        return status >= 0 && (status & 0x40);
+    }
+};
+
+static AXP173BatteryLevel axp173Level;
+
+/**
+ * Init the AXP173's battery readings
+ */
+bool Power::axp173Init()
+{
+    int adc = AXP173BatteryLevel::readReg(AXP173_REG_ADC_ENABLE);
+    if (adc < 0)
+        return false;
+    // Battery voltage and current ADCs on
+    Wire.beginTransmission(AXP173_ADDR);
+    Wire.write(AXP173_REG_ADC_ENABLE);
+    Wire.write(adc | 0xC0);
+    Wire.endTransmission();
+    delay(10); // the ADC samples at 25 Hz by default
+
+    LOG_INFO("AXP173: power status 0x%02x, charge status 0x%02x, battery %u mV", AXP173BatteryLevel::readReg(0x00),
+             AXP173BatteryLevel::readReg(0x01), axp173Level.getBattVoltage());
+    batteryLevel = &axp173Level;
+    return true;
+}
+
+#else
+bool Power::axp173Init()
 {
     return false;
 }
