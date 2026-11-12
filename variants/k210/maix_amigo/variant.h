@@ -29,6 +29,13 @@ touch. No Bluetooth, WiFi or GPS yet.
 // AXP173 power management chip (0x34, main I2C bus): battery voltage and charging
 #define HAS_AXP173 1
 
+// Second I2C bus (Wire1) on Grove port 3, for sensors (a BME680 has been
+// tested). Grove 3 is also the NEXT (IO20) and ENTER/BOOT (IO23) keys, unused
+// by Meshtastic here: pressing one while a sensor is read garbles that reading.
+// Grove 1 and 2 share the SX1276 SP-MOD's SPI and RESET pins.
+#define I2C_SDA1 ((uint8_t)20)
+#define I2C_SCL1 ((uint8_t)23)
+
 // 3.5" 480x320 IPS panel (ILI9481-type) on the K210's 8-bit LCD bus (SPI0 in
 // octal mode), used landscape by BaseUI
 #define USE_AMIGO_LCD

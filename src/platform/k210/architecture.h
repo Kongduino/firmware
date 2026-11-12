@@ -28,6 +28,12 @@ using std::abs;
 #ifndef HAS_BUTTON
 #define HAS_BUTTON 1 // also what creates the input broker, for the touch screen
 #endif
+#ifndef HAS_TELEMETRY
+#define HAS_TELEMETRY 1
+#endif
+#ifndef HAS_SENSOR
+#define HAS_SENSOR 1
+#endif
 
 //
 // set HW_VENDOR
