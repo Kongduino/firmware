@@ -63,11 +63,16 @@ class XModemAdapter
   private:
     bool isReceiving = false;
     bool isTransmitting = false;
+    bool isReceivingPack = false; // a font pack: received by FontPacks (a partial file or a flash slot)
     bool isEOT = false;
 
     int retrans = MAXRETRANS;
 
     uint16_t packetno = 0;
+
+    // True right after a data packet with seq 0 (the 16-bit packet number wrapped) was accepted: its retry, after a
+    // lost ACK, is a duplicate, not a new start
+    bool acceptedWrappedSeq0 = false;
 
     File file;
 

@@ -134,6 +134,13 @@ static const uint8_t A0 = PIN_BATTERY_ADC;
 #define EXTERNAL_FLASH_DEVICES P25Q32
 #define EXTERNAL_FLASH_USE_QSPI // Disabled for power comparison test
 
+// Font packs in the QSPI flash: 3 slots of 1 MB from 0x000000. 0x300000-0x37FFFF is left alone: the original firmware
+// keeps its CJK font there
+#define FONTPACK_FLASH_QSPI
+#define FONTPACK_FLASH_BASE 0x000000
+#define FONTPACK_FLASH_SLOT_SIZE 0x100000
+#define FONTPACK_FLASH_SLOTS 3
+
 // ===========================================================================
 // LoRa - Ai-Thinker RA-01S (SX1262)
 // SPI bus: SPI0 (SPIM0 / default SPI)
@@ -293,6 +300,8 @@ static const uint8_t A0 = PIN_BATTERY_ADC;
 #define TB_RIGHT PIN_BUTTON_RIGHT
 #define TB_PRESS PIN_BUTTON_B
 #define TB_DIRECTION FALLING
+// The e-ink keeps the device busy: polls come a second apart, so the direction presses are counted in the interrupt
+#define TB_COUNT_PRESSES
 
 #define CANCEL_BUTTON_PIN PIN_BUTTON_A
 #define CANCEL_BUTTON_ACTIVE_LOW true

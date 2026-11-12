@@ -50,6 +50,7 @@
 
 #include "xmodem.h"
 #include "SPILock.h"
+#include "graphics/fontpack/FontPacks.h"
 #include <cstring>
 
 #ifdef FSCom
@@ -139,6 +140,41 @@ void XModemAdapter::handlePacket(meshtastic_XModem xmodemPacket)
     switch (xmodemPacket.control) {
     case meshtastic_XModem_Control_SOH:
     case meshtastic_XModem_Control_STX:
+        if (xmodemPacket.seq == 0 && isReceiving && packetno != 0 && !acceptedWrappedSeq0) {
+            // A new transfer while one is in progress: the old one was interrupted (its client is gone). Abandon it,
+            // or every new transfer would be refused until a reboot. (Packet 0 is data only when the 16-bit packet
+            // number has wrapped, after 8 MB: packetno is then 0, or 1 for a retry of that packet.)
+            // A start the next step would refuse leaves the transfer in progress alone
+            char next[sizeof(filename)];
+            strncpy(next, (const char *)xmodemPacket.buffer.bytes, sizeof(next) - 1);
+            next[sizeof(next) - 1] = '\0';
+            if (!isValidFilename(next)) {
+                LOG_WARN("XModem: rejecting unsafe filename");
+                sendControl(meshtastic_XModem_Control_NAK);
+                break;
+            }
+            LOG_WARN("XModem: abandon the interrupted transfer of %s", filename);
+            bool removed = true;
+#if HAS_FONTPACKS
+            if (isReceivingPack) {
+                graphics::FontPacks::abortReceive();
+                isReceivingPack = false;
+            } else
+#endif
+            {
+                spiLock->lock();
+                file.close();
+                removed = FSCom.remove(filename);
+                spiLock->unlock();
+            }
+            isReceiving = false;
+            if (!removed) {
+                // The partial file stays: the new transfer is refused, and the client can try again
+                LOG_ERROR("XModem: can't remove the partial file %s", filename);
+                sendControl(meshtastic_XModem_Control_NAK);
+                break;
+            }
+        }
         if ((xmodemPacket.seq == 0) && !isReceiving && !isTransmitting) {
             // NULL packet has the destination filename
             strncpy(filename, (const char *)xmodemPacket.buffer.bytes, sizeof(filename) - 1);
@@ -152,6 +188,21 @@ void XModemAdapter::handlePacket(meshtastic_XModem xmodemPacket)
                 break;
             }
 
+#if HAS_FONTPACKS
+            // A font pack goes to FontPacks: a partial file, or a slot of the board's flash, installed at the end
+            if (xmodemPacket.control == meshtastic_XModem_Control_SOH && graphics::FontPacks::isInstallPath(filename)) {
+                if (graphics::FontPacks::beginReceive(filename)) {
+                    sendControl(meshtastic_XModem_Control_ACK);
+                    isReceiving = true;
+                    isReceivingPack = true;
+                    packetno = 1;
+                    acceptedWrappedSeq0 = false;
+                } else {
+                    sendControl(meshtastic_XModem_Control_NAK);
+                }
+                break;
+            }
+#endif
             if (xmodemPacket.control == meshtastic_XModem_Control_SOH) { // Receive this file and put to Flash
                 // FILE_O_WRITE on Adafruit_LittleFS is append, not truncate - remove first.
                 spiLock->lock();
@@ -164,6 +215,7 @@ void XModemAdapter::handlePacket(meshtastic_XModem xmodemPacket)
                     sendControl(meshtastic_XModem_Control_ACK);
                     isReceiving = true;
                     packetno = 1;
+                    acceptedWrappedSeq0 = false;
                     break;
                 }
                 LOG_WARN("XModem: open(%s, WRITE) failed", filename);
@@ -203,6 +255,21 @@ void XModemAdapter::handlePacket(meshtastic_XModem xmodemPacket)
                 if ((xmodemPacket.seq == packetno) &&
                     check(xmodemPacket.buffer.bytes, xmodemPacket.buffer.size, xmodemPacket.crc16)) {
                     // valid packet
+#if HAS_FONTPACKS
+                    if (isReceivingPack) {
+                        if (!graphics::FontPacks::receive(xmodemPacket.buffer.bytes, xmodemPacket.buffer.size)) {
+                            graphics::FontPacks::abortReceive();
+                            isReceivingPack = false;
+                            isReceiving = false;
+                            sendControl(meshtastic_XModem_Control_CAN);
+                            break;
+                        }
+                        sendControl(meshtastic_XModem_Control_ACK);
+                        acceptedWrappedSeq0 = (xmodemPacket.seq == 0);
+                        packetno++;
+                        break;
+                    }
+#endif
                     spiLock->lock();
                     size_t written = file.write(xmodemPacket.buffer.bytes, xmodemPacket.buffer.size);
                     spiLock->unlock();
@@ -211,6 +278,7 @@ void XModemAdapter::handlePacket(meshtastic_XModem xmodemPacket)
                                  (int)xmodemPacket.seq, (int)xmodemPacket.buffer.size, (int)written);
                     }
                     sendControl(meshtastic_XModem_Control_ACK);
+                    acceptedWrappedSeq0 = (xmodemPacket.seq == 0);
                     packetno++;
                     break;
                 }
@@ -230,6 +298,15 @@ void XModemAdapter::handlePacket(meshtastic_XModem xmodemPacket)
         break;
     case meshtastic_XModem_Control_EOT:
         // End of transmission
+#if HAS_FONTPACKS
+        if (isReceivingPack) {
+            // The pack is checked and installed (in place of the one in use) before the transfer is acknowledged
+            isReceivingPack = false;
+            isReceiving = false;
+            sendControl(graphics::FontPacks::endReceive() ? meshtastic_XModem_Control_ACK : meshtastic_XModem_Control_NAK);
+            break;
+        }
+#endif
         sendControl(meshtastic_XModem_Control_ACK);
         spiLock->lock();
         file.flush();
@@ -239,6 +316,15 @@ void XModemAdapter::handlePacket(meshtastic_XModem xmodemPacket)
         break;
     case meshtastic_XModem_Control_CAN:
         // Cancel transmission and remove file
+#if HAS_FONTPACKS
+        if (isReceivingPack) {
+            graphics::FontPacks::abortReceive();
+            isReceivingPack = false;
+            isReceiving = false;
+            sendControl(meshtastic_XModem_Control_ACK);
+            break;
+        }
+#endif
         sendControl(meshtastic_XModem_Control_ACK);
         spiLock->lock();
         file.flush();
