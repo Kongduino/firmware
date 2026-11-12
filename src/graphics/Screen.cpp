@@ -109,6 +109,11 @@ extern MessageStore messageStore;
 
 using namespace meshtastic; /** @todo remove */
 
+#ifdef HAS_QR_SCANNER
+// The variant's QR code scanner, which takes the input while it shows the camera
+bool qrScannerHandleInput(const InputEvent *event);
+#endif
+
 namespace graphics
 {
 
@@ -2169,6 +2174,10 @@ int Screen::handleInputEvent(const InputEvent *event)
     LOG_INPUT("Screen Input event %u! kb %u", event->inputEvent, event->kbchar);
     if (!screenOn)
         return 0;
+#ifdef HAS_QR_SCANNER
+    if (qrScannerHandleInput(event))
+        return 0;
+#endif
 
     // Handle text input notifications specially - pass input to virtual keyboard
     if (NotificationRenderer::current_notification_type == notificationTypeEnum::text_input) {

@@ -3,6 +3,7 @@
 #if defined(BOARD_SIPEED_MAIX_AMIGO) && HAS_TOUCHSCREEN
 
 #include "AmigoLCD.h"
+#include "QrScanner.h"
 #include "concurrency/OSThread.h"
 #include "graphics/Screen.h"
 #include "input/TouchScreenImpl1.h"
@@ -194,6 +195,7 @@ static void initOrientation()
 void lateInitVariant()
 {
     initOrientation();
+    qrScanner = new QrScanner();
 
     // Wire is already begun by the I2C scan
     if (!writeReg(FT6X36_REG_DEV_MODE, 0)) { // normal operating mode

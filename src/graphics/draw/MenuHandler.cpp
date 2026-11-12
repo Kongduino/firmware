@@ -51,6 +51,11 @@
 #include <functional>
 #include <utility>
 
+#ifdef HAS_QR_SCANNER
+// The variant's QR code scanner, for channel QR codes
+void startQrScanner();
+#endif
+
 namespace graphics
 {
 
@@ -1335,7 +1340,7 @@ void menuHandler::textMessageBaseMenu()
 
 void menuHandler::systemBaseMenu()
 {
-    enum optionsNumbers { Back, Notifications, ScreenOptions, Bluetooth, WiFiToggle, PowerMenu, Test, enumEnd };
+    enum optionsNumbers { Back, Notifications, ScreenOptions, Bluetooth, WiFiToggle, ScanQr, PowerMenu, Test, enumEnd };
     static const char *optionsArray[enumEnd] = {"Back"};
     static int optionsEnumArray[enumEnd] = {Back};
     int options = 1;
@@ -1355,6 +1360,10 @@ void menuHandler::systemBaseMenu()
 #if HAS_WIFI && !defined(ARCH_PORTDUINO)
     optionsArray[options] = "WiFi Toggle";
     optionsEnumArray[options++] = WiFiToggle;
+#endif
+#ifdef HAS_QR_SCANNER
+    optionsArray[options] = "Scan Channel QR";
+    optionsEnumArray[options++] = ScanQr;
 #endif
 
     if (currentResolution == ScreenResolution::UltraLow) {
@@ -1397,6 +1406,10 @@ void menuHandler::systemBaseMenu()
         } else if (selected == WiFiToggle) {
             menuQueue = WifiToggleMenu;
             screen->runNow();
+#endif
+#ifdef HAS_QR_SCANNER
+        } else if (selected == ScanQr) {
+            startQrScanner();
 #endif
         } else if (selected == Back && !test_enabled) {
             test_count++;

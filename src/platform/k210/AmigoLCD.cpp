@@ -130,6 +130,7 @@ bool AmigoLCD::upright = false;
 bool AmigoLCD::settingsUpright = false;
 bool AmigoLCD::turned = false;
 bool AmigoLCD::orientationChanged = false;
+bool AmigoLCD::cameraShown = false;
 
 void AmigoLCD::applyOrientation()
 {
@@ -252,9 +253,39 @@ void AmigoLCD::drawColumn(uint16_t x)
     }
 }
 
+void AmigoLCD::showCamera(const uint32_t *frame, uint16_t width, uint16_t height)
+{
+    if (!cameraShown) {
+        cameraShown = true;
+        memset(fb, 0, sizeof(fbMem));
+    }
+    // Camera column cx is a UI column (x0 + cx), so a panel row, as drawColumn()
+    uint16_t x0 = (PANEL_HEIGHT - width) / 2, y0 = (PANEL_WIDTH - height) / 2;
+    for (uint16_t cx = 0; cx < width; cx++) {
+        uint16_t x = x0 + cx;
+        uint16_t *row = (uint16_t *)&fb[(upright ? x : PANEL_HEIGHT - 1 - x) * FB_WORDS_PER_ROW];
+        for (uint16_t cy = 0; cy < height; cy++) {
+            uint32_t pos = (uint32_t)cy * width + cx;
+            uint16_t c = frame[pos / 2] >> ((pos & 1) ? 0 : 16);
+            uint16_t y = y0 + cy;
+            uint16_t px = upright ? PANEL_WIDTH - 1 - y : y;
+            row[px ^ 1] = c; // the left pixel of a word is its high half
+        }
+    }
+    flushRows((PANEL_HEIGHT - width) / 2, (PANEL_HEIGHT + width) / 2 - 1);
+}
+
+void AmigoLCD::endCamera()
+{
+    cameraShown = false;
+    orientationChanged = true; // the next display() redraws the whole UI
+}
+
 // Sends the UI columns that changed since the last call: each is a panel row
 void AmigoLCD::display(void)
 {
+    if (cameraShown)
+        return;
     uint16_t minX = UINT16_MAX, maxX = 0;
     if (fullRedraw || orientationChanged) {
         fullRedraw = false;

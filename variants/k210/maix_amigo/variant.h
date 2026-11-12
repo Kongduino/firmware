@@ -49,4 +49,8 @@ touch. No Bluetooth, WiFi or GPS yet.
 // The touch controller is polled: often enough when idle to catch a quick tap
 #define TOUCH_POLL_INTERVAL_IDLE 30
 
+// Rear camera (OV7740), for scanning channel QR codes (System menu)
+#define USE_AMIGO_CAMERA 1
+#define HAS_QR_SCANNER 1
+
 #endif

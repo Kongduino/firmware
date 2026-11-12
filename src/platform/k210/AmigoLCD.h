@@ -33,6 +33,11 @@ class AmigoLCD : public OLEDDisplay
     // when the Amigo is held the other way round (accelerometer)
     static void setTurned(bool turned);
 
+    // Shows a camera frame (RGB565, two pixels per word, the left one in the
+    // high half), centred, in place of the UI until endCamera()
+    static void showCamera(const uint32_t *frame, uint16_t width, uint16_t height);
+    static void endCamera();
+
   protected:
     int getBufferOffset(void) override { return 0; }
     void sendCommand(uint8_t com) override;
@@ -48,6 +53,7 @@ class AmigoLCD : public OLEDDisplay
     static bool settingsUpright; // the orientation the settings ask for
     static bool turned;          // turned from it by the accelerometer
     static bool orientationChanged;
+    static bool cameraShown;
     static void applyOrientation();
 };
 
