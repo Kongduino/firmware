@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 
 // This toolchain's libstdc++ was built without its C99 support
 // (_GLIBCXX_USE_C99_*): std:: lacks the C99 functions newlib provides.
@@ -36,6 +37,27 @@ using ::round;
 using ::snprintf;
 using ::trunc;
 using ::vsnprintf;
+
+// std::to_string() is C99 support too (vsnprintf underneath)
+#define K210_TO_STRING(type, fmt)                                                                                         \
+    inline string to_string(type value)                                                                                  \
+    {                                                                                                                    \
+        char buf[32];                                                                                                    \
+        ::snprintf(buf, sizeof(buf), fmt, value);                                                                        \
+        return string(buf);                                                                                              \
+    }
+K210_TO_STRING(int, "%d")
+K210_TO_STRING(unsigned, "%u")
+K210_TO_STRING(long, "%ld")
+K210_TO_STRING(unsigned long, "%lu")
+K210_TO_STRING(long long, "%lld")
+K210_TO_STRING(unsigned long long, "%llu")
+K210_TO_STRING(double, "%f")
+inline string to_string(float value)
+{
+    return to_string((double)value);
+}
+#undef K210_TO_STRING
 } // namespace std
 
 #define min min

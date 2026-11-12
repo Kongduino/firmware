@@ -22,6 +22,12 @@ using std::abs;
 #ifndef HAS_WIRE
 #define HAS_WIRE 1
 #endif
+#ifndef HAS_SCREEN
+#define HAS_SCREEN 1
+#endif
+#ifndef HAS_BUTTON
+#define HAS_BUTTON 1 // also what creates the input broker, for the touch screen
+#endif
 
 //
 // set HW_VENDOR

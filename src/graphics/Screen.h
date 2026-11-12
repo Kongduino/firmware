@@ -114,6 +114,8 @@ class Screen
 #include <SSD1306Spi.h>
 #elif defined(USE_ST7796)
 #include <ST7796Spi.h>
+#elif defined(USE_AMIGO_LCD)
+#include "AmigoLCD.h"
 #else
 // the SH1106/SSD1306 variant is auto-detected
 #include <AutoOLEDWire.h>

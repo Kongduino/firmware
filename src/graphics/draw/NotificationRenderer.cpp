@@ -48,6 +48,37 @@ int8_t NotificationRenderer::curSelected = 0;
 char NotificationRenderer::alertBannerMessage[256] = {0};
 uint32_t NotificationRenderer::alertBannerUntil = 0;  // 0 is a special case meaning forever
 uint8_t NotificationRenderer::alertBannerOptions = 0; // last x lines are selectable options
+
+#if HAS_TOUCHSCREEN
+// Where the last notification box put its lines, for a tap to pick the option under the finger
+static int16_t tapBoxLeft, tapBoxRight;
+static int16_t tapLineTops[41];                // top of each shown line, then the bottom of the last
+static uint8_t tapLinesShown;                  // lines shown, message then options
+static uint8_t tapMessageLines;                // message lines before the options
+static uint8_t tapFirstOption;                 // option on the first option line
+
+// The option a touch screen tap landed on, or -1
+static int tappedOption(const InputEvent &event)
+{
+    if (event.inputEvent != INPUT_BROKER_USER_PRESS || event.source == nullptr || strcmp(event.source, "touchscreen1") != 0)
+        return -1;
+    if (event.touchX < tapBoxLeft || event.touchX > tapBoxRight)
+        return -1;
+    for (uint8_t i = tapMessageLines; i < tapLinesShown; i++) {
+        if (event.touchY >= tapLineTops[i] && event.touchY < tapLineTops[i + 1]) {
+            int option = tapFirstOption + (i - tapMessageLines);
+            return option < NotificationRenderer::alertBannerOptions ? option : -1;
+        }
+    }
+    return -1;
+}
+
+// A tap on the touch screen selects the option under the finger, rather than moving to the next one
+static bool isTouchTap(const InputEvent &event)
+{
+    return event.inputEvent == INPUT_BROKER_USER_PRESS && event.source != nullptr && strcmp(event.source, "touchscreen1") == 0;
+}
+#endif
 const char **NotificationRenderer::optionsArrayPtr = nullptr;
 const int *NotificationRenderer::optionsEnumPtr = nullptr;
 std::function<void(int)> NotificationRenderer::alertBannerCallback = NULL;
@@ -422,6 +453,19 @@ void NotificationRenderer::drawNodePicker(OLEDDisplay *display, OLEDDisplayUiSta
     uint16_t lineCount = splitBannerMessageLines(lineStarts);
 
     // Handle input
+#if HAS_TOUCHSCREEN
+    if (isTouchTap(inEvent)) {
+        int option = tappedOption(inEvent);
+        if (option >= 0) {
+            curSelected = option;
+            meshtastic_NodeInfoLite *node = nodeDB->getMeshNodeByIndex(option + 1);
+            selectedNodenum = node ? node->num : 0;
+            inEvent.inputEvent = INPUT_BROKER_SELECT;
+        } else {
+            inEvent.inputEvent = INPUT_BROKER_NONE;
+        }
+    }
+#endif
     if (inEvent.inputEvent == INPUT_BROKER_UP || inEvent.inputEvent == INPUT_BROKER_LEFT ||
         inEvent.inputEvent == INPUT_BROKER_ALT_PRESS || inEvent.inputEvent == INPUT_BROKER_UP_LONG) {
         curSelected--;
@@ -556,6 +600,17 @@ void NotificationRenderer::drawAlertBannerOverlay(OLEDDisplay *display, OLEDDisp
 
     // Handle input
     if (alertBannerOptions > 0) {
+#if HAS_TOUCHSCREEN
+        if (isTouchTap(inEvent)) {
+            int option = tappedOption(inEvent);
+            if (option >= 0) {
+                curSelected = option;
+                inEvent.inputEvent = INPUT_BROKER_SELECT;
+            } else {
+                inEvent.inputEvent = INPUT_BROKER_NONE;
+            }
+        }
+#endif
         if (inEvent.inputEvent == INPUT_BROKER_UP || inEvent.inputEvent == INPUT_BROKER_LEFT ||
             inEvent.inputEvent == INPUT_BROKER_ALT_PRESS || inEvent.inputEvent == INPUT_BROKER_UP_LONG) {
             curSelected--;
@@ -801,7 +856,18 @@ void NotificationRenderer::drawNotificationBox(OLEDDisplay *display, OLEDDisplay
 
     // Draw Content
     int16_t lineY = boxTop + vPadding;
+#if HAS_TOUCHSCREEN
+    tapBoxLeft = boxLeft;
+    tapBoxRight = boxLeft + boxWidth;
+    tapLinesShown = std::min<uint8_t>(visibleTotalLines, sizeof(tapLineTops) / sizeof(tapLineTops[0]) - 1);
+    tapMessageLines = totalLines > alertBannerOptions ? totalLines - alertBannerOptions : 0;
+    tapFirstOption = firstOptionToShow;
+#endif
     for (int i = 0; i < visibleTotalLines; i++) {
+#if HAS_TOUCHSCREEN
+        if (i < tapLinesShown)
+            tapLineTops[i] = lineY;
+#endif
         display->setFont(fontForBannerLine(lineFonts[i]));
         int16_t thisLineHeight = lineEffectiveHeights[i] ? lineEffectiveHeights[i] : effectiveLineHeight;
         if (fullScreenPin) {
@@ -912,6 +978,9 @@ void NotificationRenderer::drawNotificationBox(OLEDDisplay *display, OLEDDisplay
             lineY += thisLineHeight;
         }
     }
+#if HAS_TOUCHSCREEN
+    tapLineTops[tapLinesShown] = lineY;
+#endif
 
     // Scroll Bar (Thicker, inside box, not over title)
     if (totalLines > visibleTotalLines) {

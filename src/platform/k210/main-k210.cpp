@@ -11,8 +11,6 @@
 
 void setBluetoothEnable(bool enable) {}
 
-void playStartMelody() {}
-
 void updateBatteryLevel(uint8_t level) {}
 
 // The K210 has no documented chip ID: use the SPI flash's 64-bit unique ID,

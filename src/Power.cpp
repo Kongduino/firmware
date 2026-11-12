@@ -1104,7 +1104,7 @@ void Power::shutdown()
 #endif
     }
 #endif
-#if !defined(ARCH_STM32WL) && !defined(ARCH_K210) // no buzzer support
+#if !defined(ARCH_STM32WL) // no buzzer support
     playShutdownMelody();
 #endif
     nodeDB->saveToDisk();
