@@ -55,7 +55,8 @@ touch. No Bluetooth, WiFi or GPS yet.
 // FT6X36 capacitive touch on the main I2C bus (0x38)
 #define HAS_TOUCHSCREEN 1
 #define VARIANT_TOUCHSCREEN 1 // set up in lateInitVariant()
-#define USE_VIRTUAL_KEYBOARD 1
+// Font packs: the on-screen keyboard, with stroke input, replaces the canned message module's touch QWERTY
+#define TOUCH_ON_SCREEN_KEYBOARD 1
 // The touch controller is polled: often enough when idle to catch a quick tap
 #define TOUCH_POLL_INTERVAL_IDLE 30
 
