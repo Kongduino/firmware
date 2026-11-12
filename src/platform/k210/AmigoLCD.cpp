@@ -3,7 +3,11 @@
 #ifdef USE_AMIGO_LCD
 
 #include "AmigoLCD.h"
+#include "atomic.h"
+#include "clint.h"
 #include "dmac.h"
+#include "encoding.h"
+#include "entry.h"
 #include "fpioa.h"
 #include "gpiohs.h"
 #include "sysctl.h"
@@ -124,6 +128,81 @@ static void flushRows(uint16_t py1, uint16_t py2)
     busDma(&fb[py1 * FB_WORDS_PER_ROW], (uint32_t)(py2 - py1 + 1) * FB_WORDS_PER_ROW);
 }
 
+// Core 1 converts the UI's 1-bit picture into the framebuffer and sends it,
+// so that core 0, which runs Meshtastic, only finds what changed. Core 0
+// posts a job (a copy of the changed columns, their range, the color and the
+// orientation) and wakes core 1 with a software interrupt; core 1 sleeps in
+// wfi between jobs. The job lives in uncached memory, read and written by
+// both cores. The LCD bus (SPI0 and its DMA channel) is shared with core 0's
+// commands and camera frames: busLock.
+#define UI_WIDTH TFT_WIDTH
+#define UI_PAGES (TFT_HEIGHT / 8)
+
+struct LcdJob {
+    volatile uint32_t posted; // jobs posted by core 0
+    volatile uint32_t done;   // jobs done by core 1
+    volatile uint16_t minX, maxX;
+    volatile uint16_t rgb;
+    volatile uint8_t upright;
+    uint8_t pixels[UI_WIDTH * UI_PAGES]; // as the OLEDDisplay buffer: pages of columns
+};
+static LcdJob jobMem __attribute__((aligned(64)));
+static LcdJob *const job = (LcdJob *)((uintptr_t)&jobMem - 0x40000000);
+static spinlock_t busLock = SPINLOCK_INIT;
+
+// Converts UI column x (a panel row) from a 1-bit picture to the framebuffer
+static void drawColumn(const uint8_t *pixels, uint16_t x, bool upright, uint32_t rgb)
+{
+    uint16_t py = upright ? x : PANEL_HEIGHT - 1 - x;
+    uint32_t *row = &fb[py * FB_WORDS_PER_ROW];
+    const uint8_t *column = pixels + x;
+    for (uint16_t px = 0; px < PANEL_WIDTH; px += 2) {
+        // Upright, panel column px shows UI row 319 - px; turned, row px
+        uint16_t y0 = upright ? PANEL_WIDTH - 1 - px : px;
+        uint16_t y1 = upright ? y0 - 1 : y0 + 1;
+        uint32_t c0 = (column[(y0 >> 3) * UI_WIDTH] >> (y0 & 7)) & 1 ? rgb : 0;
+        uint32_t c1 = (column[(y1 >> 3) * UI_WIDTH] >> (y1 & 7)) & 1 ? rgb : 0;
+        row[px / 2] = (c0 << 16) | c1;
+    }
+}
+
+static int core1Main(void *)
+{
+    // Woken by core 0's software interrupt, with no handler: wfi returns on a
+    // pending interrupt even while they are disabled
+    clear_csr(mstatus, MSTATUS_MIE);
+    set_csr(mie, MIP_MSIP);
+    while (true) {
+        while (job->posted == job->done) {
+            asm volatile("wfi");
+            clint_ipi_clear(1);
+        }
+        uint32_t posted = job->posted;
+        mb();
+        uint16_t minX = job->minX, maxX = job->maxX;
+        bool upright = job->upright;
+        for (uint16_t x = minX; x <= maxX; x++)
+            drawColumn(job->pixels, x, upright, job->rgb);
+        spinlock_lock(&busLock);
+        if (upright)
+            flushRows(minX, maxX);
+        else
+            flushRows(PANEL_HEIGHT - 1 - maxX, PANEL_HEIGHT - 1 - minX);
+        spinlock_unlock(&busLock);
+        mb();
+        job->done = posted;
+    }
+    return 0;
+}
+
+// Waits for core 1 to finish the job in progress
+static void waitCore1()
+{
+    while (job->posted != job->done) {
+    }
+    mb();
+}
+
 // Screen calls flipScreenVertically() unless the user asked for a flipped
 // screen: until then, the UI is turned by 180 degrees
 bool AmigoLCD::upright = false;
@@ -199,10 +278,16 @@ bool AmigoLCD::connect()
     writeCommand(CMD_INVERSION_ON);
     writeCommand(CMD_NORMAL_DISP_ON);
 
-    memset(fbMem, 0, sizeof(fbMem));
+    memset(fb, 0, sizeof(fbMem));
     flushRows(0, PANEL_HEIGHT - 1);
     writeCommand(CMD_DISPLAY_ON);
     fullRedraw = true;
+
+    static bool core1Started = false;
+    if (!core1Started) {
+        core1Started = true;
+        register_core1(core1Main, nullptr);
+    }
     return true;
 }
 
@@ -212,13 +297,17 @@ void AmigoLCD::sendCommand(uint8_t com)
 {
     switch (com) {
     case DISPLAYOFF:
+        spinlock_lock(&busLock);
         writeCommand(CMD_DISPLAY_OFF);
         writeCommand(CMD_SLEEP_IN);
+        spinlock_unlock(&busLock);
         break;
     case DISPLAYON:
+        spinlock_lock(&busLock);
         writeCommand(CMD_SLEEP_OFF);
         delay(5); // the controller takes 5 ms to leave sleep
         writeCommand(CMD_DISPLAY_ON);
+        spinlock_unlock(&busLock);
         break;
     case SEGREMAP:
     case SEGREMAP | 0x01:
@@ -237,26 +326,11 @@ void AmigoLCD::sendCommand(uint8_t com)
     }
 }
 
-// Converts UI column x (a panel row) from the 1-bit buffer to the framebuffer
-void AmigoLCD::drawColumn(uint16_t x)
-{
-    uint16_t py = upright ? x : PANEL_HEIGHT - 1 - x;
-    uint32_t *row = &fb[py * FB_WORDS_PER_ROW];
-    const uint8_t *column = buffer + x;
-    for (uint16_t px = 0; px < PANEL_WIDTH; px += 2) {
-        // Upright, panel column px shows UI row 319 - px; turned, row px
-        uint16_t y0 = upright ? PANEL_WIDTH - 1 - px : px;
-        uint16_t y1 = upright ? y0 - 1 : y0 + 1;
-        uint32_t c0 = (column[(y0 >> 3) * displayWidth] >> (y0 & 7)) & 1 ? rgb : 0;
-        uint32_t c1 = (column[(y1 >> 3) * displayWidth] >> (y1 & 7)) & 1 ? rgb : 0;
-        row[px / 2] = (c0 << 16) | c1;
-    }
-}
-
 void AmigoLCD::showCamera(const uint32_t *frame, uint16_t width, uint16_t height)
 {
     if (!cameraShown) {
         cameraShown = true;
+        waitCore1(); // display() posts nothing more while the camera is shown
         memset(fb, 0, sizeof(fbMem));
     }
     // Camera column cx is a UI column (x0 + cx), so a panel row, as drawColumn()
@@ -272,7 +346,9 @@ void AmigoLCD::showCamera(const uint32_t *frame, uint16_t width, uint16_t height
             row[px ^ 1] = c; // the left pixel of a word is its high half
         }
     }
+    spinlock_lock(&busLock);
     flushRows((PANEL_HEIGHT - width) / 2, (PANEL_HEIGHT + width) / 2 - 1);
+    spinlock_unlock(&busLock);
 }
 
 void AmigoLCD::endCamera()
@@ -308,12 +384,18 @@ void AmigoLCD::display(void)
             return;
     }
 
-    for (uint16_t x = minX; x <= maxX; x++)
-        drawColumn(x);
-    if (upright)
-        flushRows(minX, maxX);
-    else
-        flushRows(PANEL_HEIGHT - 1 - maxX, PANEL_HEIGHT - 1 - minX);
+    // To core 1: the changed columns of each page, and what to do with them
+    waitCore1();
+    for (uint16_t page = 0; page < UI_PAGES; page++)
+        memcpy(&job->pixels[page * UI_WIDTH + minX], &buffer[page * UI_WIDTH + minX], maxX - minX + 1);
+    job->minX = minX;
+    job->maxX = maxX;
+    job->rgb = rgb;
+    job->upright = upright;
+    mb();
+    job->posted = job->posted + 1;
+    mb();
+    clint_ipi_send(1);
 }
 
 #endif

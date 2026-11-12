@@ -44,7 +44,6 @@ class AmigoLCD : public OLEDDisplay
     bool connect() override;
 
   private:
-    void drawColumn(uint16_t x);
 
     uint16_t rgb = 0xFFFF;
     bool fullRedraw = true;
