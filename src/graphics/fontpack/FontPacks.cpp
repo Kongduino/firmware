@@ -2,6 +2,7 @@
 
 #if HAS_FONTPACKS
 
+#include "FSCommon.h"
 #include "SPILock.h"
 #include "concurrency/OSThread.h"
 #include "graphics/fontpack/FileFontStore.h"
@@ -10,11 +11,14 @@
 #include "graphics/fontpack/StrokeInput.h"
 #include "graphics/fontpack/fontpack.h"
 #include "graphics/fontpack/strokedict.h"
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <strings.h>
+#include <vector>
 
 // A pack received as a file must leave this much of the filesystem free (settings, node database, messages)
 #ifndef FONTPACK_FS_RESERVE
@@ -52,6 +56,36 @@ namespace FontPacks
 
 namespace
 {
+
+// The filesystem's used bytes, spiLock held. ESP32's LittleFS counts an open file again each time another handle opens
+// it (a directory walk while a pack is in use) until reboot, so its usedBytes() can say full on a half-empty filesystem:
+// there, the files' sizes in whole blocks and a metadata pair per directory instead
+size_t usedFsBytes()
+{
+#ifdef ARCH_ESP32
+    constexpr size_t kBlock = 4096;
+    bool limited = false;
+    const std::vector<meshtastic_FileInfo> files = getFiles("/", 10, 128, &limited);
+    if (limited)
+        return fsUsedBytes();
+    size_t used = 2 * kBlock; // the root directory
+    std::vector<std::string> dirs;
+    for (const auto &f : files) {
+        used += (f.size_bytes + kBlock - 1) / kBlock * kBlock;
+        std::string dir(f.file_name);
+        for (size_t slash = dir.rfind('/'); slash != std::string::npos && slash > 0; slash = dir.rfind('/')) {
+            dir.resize(slash);
+            if (std::find(dirs.begin(), dirs.end(), dir) != dirs.end())
+                break;
+            dirs.push_back(dir);
+            used += 2 * kBlock;
+        }
+    }
+    return std::min(used, fsTotalBytes());
+#else
+    return fsUsedBytes();
+#endif
+}
 
 struct Pack {
     std::unique_ptr<FontStore> store; // a file, or a flash slot
@@ -484,7 +518,7 @@ bool beginReceive(const char *packPath)
     // The pack must not fill the filesystem the device itself needs. Measured once (it walks the filesystem); 0 where the
     // platform can't tell
     rxRoom = UINT32_MAX;
-    const size_t total = fsTotalBytes(), used = fsUsedBytes();
+    const size_t total = fsTotalBytes(), used = usedFsBytes();
     if (total > 0) {
         const size_t free = total > used ? total - used : 0;
         rxRoom = free > FONTPACK_FS_RESERVE ? free - FONTPACK_FS_RESERVE : 0;
