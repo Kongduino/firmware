@@ -189,7 +189,10 @@ static const uint8_t A0 = PIN_BATTERY_ADC;
 // ---------------------------------------------------------------------------
 // Adafruit core SPI1 - E-Ink (write-only, MISO unused)
 // ---------------------------------------------------------------------------
-#define PIN_SPI1_MISO (-1)
+// The core looks the pin up in g_ADigitalPinMap as a uint8_t: -1 would read entry 255, whatever constant the linker put
+// ~1 KB past the 48-entry table, and its low byte becomes SPIM2's MISO pin (0x5C: P0.28, EINK_DC, freezing the panel).
+// Entry 0 (P0.00, the crystal) is 0xff, which nrfx reads as "MISO not used"
+#define PIN_SPI1_MISO (0)
 #define PIN_SPI1_MOSI PIN_EINK_MOSI
 #define PIN_SPI1_SCK PIN_EINK_SCLK
 
