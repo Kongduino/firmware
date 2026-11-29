@@ -14,9 +14,10 @@
 #define HAS_FONTPACKS 0
 #endif
 
-// Input methods built on the font packs: stroke input (五笔画, StrokeInput) and Korean (나랏글, hangul.h), both in every
-// build; each shows only when what it needs is installed. A board short of flash leaves one out with
-// -DFONTPACK_INPUT_STROKES=0 or -DFONTPACK_INPUT_HANGUL=0
+// Input methods built on the font packs: stroke input (五笔画, StrokeInput), Korean (나랏글, hangul.h) and Cyrillic
+// (cyrillic.h), all in every build; each shows only when what it needs is installed (Cyrillic: a pack with it, or a
+// built-in font that has it, OLED_RU/OLED_UA). A board short of flash leaves one out with -DFONTPACK_INPUT_STROKES=0,
+// -DFONTPACK_INPUT_HANGUL=0 or -DFONTPACK_INPUT_CYRILLIC=0
 #ifndef FONTPACK_INPUT_STROKES
 #define FONTPACK_INPUT_STROKES 1
 #endif
@@ -24,7 +25,11 @@
 #define FONTPACK_INPUT_HANGUL 1
 #endif
 #define HAS_STROKE_INPUT (HAS_FONTPACKS && FONTPACK_INPUT_STROKES)
+#ifndef FONTPACK_INPUT_CYRILLIC
+#define FONTPACK_INPUT_CYRILLIC 1
+#endif
 #define HAS_HANGUL_INPUT (HAS_FONTPACKS && FONTPACK_INPUT_HANGUL)
+#define HAS_CYRILLIC_INPUT (HAS_FONTPACKS && FONTPACK_INPUT_CYRILLIC)
 
 #if HAS_FONTPACKS
 
@@ -97,6 +102,12 @@ inline bool handles(uint32_t cp)
 
 /// True when an installed pack has a glyph for the code point
 bool hasGlyph(uint32_t cp);
+
+/// True when the code point is drawn as itself, by the built-in fonts or a pack (not as a box)
+inline bool canDraw(uint32_t cp)
+{
+    return builtinCovers(cp) || hasGlyph(cp);
+}
 
 /// The pixels a code point takes on the line: its glyph's advance, or the width of the box drawn when no pack has it
 int advance(uint32_t cp);

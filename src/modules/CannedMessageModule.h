@@ -198,7 +198,7 @@ class CannedMessageModule : public SinglePortModule, public Observable<const UIF
     bool handleMessageSelectorInput(const InputEvent *event, bool isUp, bool isDown, bool isSelect);
     bool handleFreeTextInput(const InputEvent *event);
 
-    bool handleInputModeKey(const InputEvent *event); // Alt+Space: letters, strokes, 한, as installed
+    bool handleInputModeKey(const InputEvent *event); // Alt+Space: letters, strokes, 한, Кир, as installed
 
     // === Stroke input (五笔画, with a stroke dictionary and font packs installed) ===
 #if HAS_STROKE_INPUT
@@ -224,6 +224,16 @@ class CannedMessageModule : public SinglePortModule, public Observable<const UIF
     void hangulShow(const String &done); // puts what a key finished, then what's being composed, at the cursor
     void hangulCommit();                 // the syllable being composed stays as it is
     void drawHangulInput(OLEDDisplay *display, int16_t x, int16_t y);
+
+    // === Cyrillic input (ЙЦУКЕН, with a font that has Cyrillic) ===
+#if HAS_CYRILLIC_INPUT
+    bool cyrillicMode = false;   // Alt+Space: the letter keys type Cyrillic
+    bool cyrillicPrefix = false; // mic pressed: the next key types one of the letters without a key of their own
+#else
+    static constexpr bool cyrillicMode = false; // left out of the build (FONTPACK_INPUT_CYRILLIC=0)
+#endif
+    bool handleCyrillicInput(const InputEvent *event); // true when the event was a Cyrillic-input key
+    void drawCyrillicInput(OLEDDisplay *display, int16_t x, int16_t y);
     // Opens the on-screen keyboard prompt for the current destination.
     // Returns false when this device has no on-screen keyboard.
     bool showOnScreenKeyboard();
