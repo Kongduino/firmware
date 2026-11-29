@@ -55,7 +55,7 @@ class VirtualKeyboard
 
   private:
     static const uint8_t KEYBOARD_ROWS = 4;
-    static const uint8_t KEYBOARD_COLS = 11;
+    static const uint8_t KEYBOARD_COLS = 12;
     static const uint8_t KEY_WIDTH = 9;
     static const uint8_t KEY_HEIGHT = 9;        // Compressed to fit 4 rows on 64px displays
     static const uint8_t KEYBOARD_START_Y = 26; // Start just below input box bottom
@@ -90,6 +90,7 @@ class VirtualKeyboard
     void initializeKeyboard();
     void drawKey(OLEDDisplay *display, const VirtualKey &key, bool selected, int16_t x, int16_t y, int16_t w, int16_t h,
                  bool isLastCol);
+    void drawActionKey(OLEDDisplay *display, VirtualKeyType type, bool selected, int x, int y, int w, int h);
     void drawInputArea(OLEDDisplay *display, int16_t offsetX, int16_t offsetY, int16_t keyboardStartY);
 
     // Unified cursor movement helper
@@ -146,10 +147,10 @@ class VirtualKeyboard
     std::string shownText() const;        // the text, and the syllable being composed
     void stepHangulCursor(int direction); // left or right, a whole key at a time
 
-    // Cyrillic (Russian, Ukrainian), with a font that has it: the phone's ЙЦУКЕН in three rows of ten (х at the end of the
-    // third), then ⇧ э and punctuation with the mode key. A press types the letter (a capital after ⇧: one letter, or
-    // all of them when pressed twice); a long press its other letters and the top row's digit, in a popup when there
-    // are several (е: ё є 5, и: і ї)
+    // Cyrillic (Russian, Ukrainian), with a font that has it: the phone's ЙЦУКЕН rows (cyrillic.h), ⇧ before я, then
+    // punctuation with the mode key. A press types the letter (a capital after ⇧: one letter, or all of them when
+    // pressed twice); a long press its other letters and the top row's digit, in a popup when there are several (е: ё є
+    // 5, и: і ї)
 #if HAS_CYRILLIC_INPUT
     bool cyrillicAvailable = false;
     bool cyrillicMode = false;

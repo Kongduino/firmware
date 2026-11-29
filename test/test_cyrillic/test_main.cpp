@@ -33,15 +33,17 @@ static void assertCoversAlphabet(const std::set<uint32_t> &typed)
 
 void test_layout_rows_match_phone()
 {
-    // The phone's rows, less the 11th letters (х moves to the end of row 3, э to the bottom row)
-    TEST_ASSERT_EQUAL_HEX32(0x0439, cy_letter(0, 0)); // й
-    TEST_ASSERT_EQUAL_HEX32(0x0437, cy_letter(0, 9)); // з
-    TEST_ASSERT_EQUAL_HEX32(0x0444, cy_letter(1, 0)); // ф
-    TEST_ASSERT_EQUAL_HEX32(0x0436, cy_letter(1, 9)); // ж
-    TEST_ASSERT_EQUAL_HEX32(0x044F, cy_letter(2, 0)); // я
-    TEST_ASSERT_EQUAL_HEX32(0x0445, cy_letter(2, 9)); // х
+    // The phone's rows, 11 letters wide; the third starts after ⇧ (column 0) and ends before '.' (column 10)
+    TEST_ASSERT_EQUAL_HEX32(0x0439, cy_letter(0, 0));  // й
+    TEST_ASSERT_EQUAL_HEX32(0x0445, cy_letter(0, 10)); // х
+    TEST_ASSERT_EQUAL_HEX32(0x0444, cy_letter(1, 0));  // ф
+    TEST_ASSERT_EQUAL_HEX32(0x044D, cy_letter(1, 10)); // э
+    TEST_ASSERT_EQUAL_HEX32(0, cy_letter(2, 0));       // ⇧
+    TEST_ASSERT_EQUAL_HEX32(0x044F, cy_letter(2, 1));  // я
+    TEST_ASSERT_EQUAL_HEX32(0x044E, cy_letter(2, 9));  // ю
+    TEST_ASSERT_EQUAL_HEX32(0, cy_letter(2, 10));      // .
     TEST_ASSERT_EQUAL_HEX32(0, cy_letter(3, 0));
-    TEST_ASSERT_EQUAL_HEX32(0, cy_letter(0, 10));
+    TEST_ASSERT_EQUAL_HEX32(0, cy_letter(0, 11));
     TEST_ASSERT_EQUAL_HEX32(0, cy_letter(-1, 0));
 }
 
@@ -50,8 +52,8 @@ void test_layout_has_each_letter_once()
     std::set<uint32_t> seen;
     for (int r = 0; r < CY_ROWS; r++)
         for (int c = 0; c < CY_COLS; c++)
-            TEST_ASSERT_TRUE_MESSAGE(seen.insert(cy_letter(r, c)).second, "letter twice in the layout");
-    TEST_ASSERT_TRUE(seen.insert(CY_EXTRA_LETTER).second);
+            if (uint32_t cp = cy_letter(r, c))
+                TEST_ASSERT_TRUE_MESSAGE(seen.insert(cp).second, "letter twice in the layout");
     TEST_ASSERT_EQUAL(31, seen.size()); // 33 letters less ё and ъ, which are long presses
 }
 
@@ -61,13 +63,14 @@ void test_onscreen_reaches_every_letter()
     for (int r = 0; r < CY_ROWS; r++)
         for (int c = 0; c < CY_COLS; c++) {
             uint32_t letter = cy_letter(r, c);
+            if (!letter)
+                continue;
             typed.insert(letter);
             uint32_t alt[CY_MAX_ALTERNATES];
             int n = cy_alternates(letter, r, c, alt);
             for (int i = 0; i < n; i++)
                 typed.insert(alt[i]);
         }
-    typed.insert(CY_EXTRA_LETTER);
     assertCoversAlphabet(typed);
 }
 
@@ -80,11 +83,11 @@ void test_alternates_letters_then_digit()
     TEST_ASSERT_EQUAL_HEX32(0x0454, alt[1]);
     TEST_ASSERT_EQUAL_HEX32('5', alt[2]);
     // и is on row 2: і, ї, no digit
-    TEST_ASSERT_EQUAL(2, cy_alternates(0x0438, 2, 4, alt));
+    TEST_ASSERT_EQUAL(2, cy_alternates(0x0438, 2, 5, alt));
     TEST_ASSERT_EQUAL_HEX32(0x0456, alt[0]);
     TEST_ASSERT_EQUAL_HEX32(0x0457, alt[1]);
     // ь: ъ alone (typed directly, no popup)
-    TEST_ASSERT_EQUAL(1, cy_alternates(0x044C, 2, 6, alt));
+    TEST_ASSERT_EQUAL(1, cy_alternates(0x044C, 2, 7, alt));
     TEST_ASSERT_EQUAL_HEX32(0x044A, alt[0]);
     // г (top row, column 6): ґ, 7
     TEST_ASSERT_EQUAL(2, cy_alternates(0x0433, 0, 6, alt));
@@ -93,6 +96,8 @@ void test_alternates_letters_then_digit()
     // з, the top row's last key: 0
     TEST_ASSERT_EQUAL(1, cy_alternates(0x0437, 0, 9, alt));
     TEST_ASSERT_EQUAL_HEX32('0', alt[0]);
+    // х, the top row's 11th key: no digit there
+    TEST_ASSERT_EQUAL(0, cy_alternates(0x0445, 0, 10, alt));
     // ф: nothing (the press types ф)
     TEST_ASSERT_EQUAL(0, cy_alternates(0x0444, 1, 0, alt));
 }
@@ -128,11 +133,12 @@ void test_qwerty_is_jcuken()
 
 void test_qwerty_rows_match_onscreen()
 {
-    // The physical keys and the on-screen keys agree where both have a letter: q..p, a..l, z..m
+    // The physical keys and the on-screen keys agree where both have a letter: q..p, a..l, z..m (the on-screen
+    // third row starts one column in, after ⇧, as the physical one does after Shift)
     const char *rows[] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
     for (int r = 0; r < 3; r++)
         for (int c = 0; rows[r][c]; c++)
-            TEST_ASSERT_EQUAL_HEX32(cy_letter(r, c), cy_from_qwerty(rows[r][c]));
+            TEST_ASSERT_EQUAL_HEX32(cy_letter(r, r == 2 ? c + 1 : c), cy_from_qwerty(rows[r][c]));
 }
 
 void test_prefixed_letters()
